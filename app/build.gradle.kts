@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.Kejud.app"
+    namespace = "com.kejud.app"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.Kejud.app"
+        applicationId = "com.kejud.app"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -43,8 +43,17 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    annotationProcessor(libs.androidx.room.compiler)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
