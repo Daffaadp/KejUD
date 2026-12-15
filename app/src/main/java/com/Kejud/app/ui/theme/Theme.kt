@@ -1,58 +1,60 @@
-package com.Kejud.app.ui.theme
+package com.kejud.app.ui.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+// Warna diambil dari desain Figma (perkiraan dari gambar).
+val KejudPink = Color(0xFFD81B5E)
+val KejudPinkDark = Color(0xFFB0124A)
+val KejudPinkLight = Color(0xFFFCE7EE)
+val KejudBackground = Color(0xFFF7F5F5)
+val KejudSurface = Color(0xFFFFFFFF)
+val KejudBorder = Color(0xFFE6E2E2)
+val KejudTextPrimary = Color(0xFF1C1B1F)
+val KejudTextSecondary = Color(0xFF6B6670)
+val KejudAlertBg = Color(0xFFFDECEF)
+val KejudAlertBorder = Color(0xFFF6C9D3)
+val KejudWarnBg = Color(0xFFFFF3DC)
+val KejudWarnBorder = Color(0xFFF3DDA6)
+val KejudWarnText = Color(0xFF7A5200)
+
+val KejudLogoGradient = Brush.linearGradient(listOf(Color(0xFFE8457C), Color(0xFFB0124A)))
+
+private val KejudColorScheme = lightColorScheme(
+    primary = KejudPink,
+    onPrimary = Color.White,
+    primaryContainer = KejudPinkLight,
+    onPrimaryContainer = KejudPinkDark,
+    background = KejudBackground,
+    onBackground = KejudTextPrimary,
+    surface = KejudSurface,
+    onSurface = KejudTextPrimary,
+    onSurfaceVariant = KejudTextSecondary,
+    outline = KejudBorder,
+    error = Color(0xFFC62828)
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+private val KejudTypography = Typography(
+    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
+    bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
+    bodySmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 10.sp, letterSpacing = 0.6.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 )
 
 @Composable
-fun KejUDTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
+fun KejudTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
+        colorScheme = KejudColorScheme,
+        typography = KejudTypography,
         content = content
     )
 }

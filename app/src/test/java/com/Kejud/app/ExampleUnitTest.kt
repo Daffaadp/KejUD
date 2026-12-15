@@ -1,4 +1,4 @@
-package com.Kejud.app
+package com.kejud.app
 
 import org.junit.Test
 
