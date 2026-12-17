@@ -5,9 +5,11 @@ class SeizureRecord(
     timestamp: Long,
     notes: String? = null,
     attachmentUri: String? = null,
-    val durationMinutes: Int,
+    val durationSeconds: Int = 0,
+    val durationMinutes: Int = if (durationSeconds > 0) (durationSeconds + 59) / 60 else 0,
     val recoveryMinutes: Int = 0,
     val type: SeizureType = SeizureType.LAINNYA,
+    val activity: SeizureActivity? = null,
     val triggers: List<String> = emptyList(),
     val hasInjury: Boolean = false,
     val lostConsciousness: Boolean = false,
@@ -21,12 +23,12 @@ class SeizureRecord(
             if (missedMedication) add("lupa obat")
         }
         val flagText = if (flags.isEmpty()) "" else " (${flags.joinToString(", ")})"
-        return "Kejang ${type.label} · $durationMinutes menit$flagText"
+        return "Kejang ${type.label} · ${if (durationSeconds > 0) "$durationSeconds detik" else "$durationMinutes menit"}$flagText"
     }
 
     override fun validate(): List<String> {
         val errors = super.validate().toMutableList()
-        if (durationMinutes <= 0) errors += "Durasi kejang harus lebih dari 0 menit."
+        if (durationSeconds <= 0 && durationMinutes <= 0) errors += "Durasi kejang harus lebih dari 0."
         if (durationMinutes > MAX_DURATION_MINUTES) errors += "Durasi tidak wajar (> $MAX_DURATION_MINUTES menit)."
         if (recoveryMinutes < 0) errors += "Waktu pemulihan tidak boleh negatif."
         return errors
