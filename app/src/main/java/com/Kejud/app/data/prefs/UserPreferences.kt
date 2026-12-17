@@ -5,9 +5,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import com.kejud.app.domain.util.OtpAttemptState
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.kejud.app.domain.medication.RamadanSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -24,6 +28,14 @@ data class UserProfile(
     val keepDataLocalOnly: Boolean = true
 )
 
+data class ReminderSettings(
+    val ramadan: RamadanSettings = RamadanSettings(),
+    /** Pengingat kontrol dokter saat urgensi Tinggi atau Sangat tinggi. */
+    val doctorReminder: Boolean = true,
+    /** Ringkasan mingguan setiap Minggu pukul 20:00. */
+    val weeklySummary: Boolean = false
+)
+
 /** Preferensi ringan pengguna (DataStore). Data kejang tetap di Room. */
 class UserPreferences(private val context: Context) {
 
@@ -35,6 +47,17 @@ class UserPreferences(private val context: Context) {
         val LIVES_ALONE = booleanPreferencesKey("lives_alone")
         val LOCAL_ONLY = booleanPreferencesKey("keep_local_only")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val RAMADAN_ON = booleanPreferencesKey("ramadan_on")
+        val SAHUR = stringPreferencesKey("ramadan_sahur")
+        val IFTAR = stringPreferencesKey("ramadan_iftar")
+        val RAMADAN_START = stringPreferencesKey("ramadan_start")
+        val RAMADAN_END = stringPreferencesKey("ramadan_end")
+        val DOCTOR_REMINDER = booleanPreferencesKey("doctor_reminder")
+        val WEEKLY = booleanPreferencesKey("weekly_summary")
+        val OTP_FAILURES = intPreferencesKey("otp_failures")
+        val OTP_LOCKED_UNTIL = longPreferencesKey("otp_locked_until")
+        val LINKED_CODE = stringPreferencesKey("linked_patient_code")
+        val LINKED_RELATION = stringPreferencesKey("linked_relation")
     }
 
     private val data: Flow<Preferences> = context.kejudDataStore.data.catch { emit(emptyPreferences()) }
@@ -61,6 +84,54 @@ class UserPreferences(private val context: Context) {
             it[Keys.LIVES_ALONE] = profile.livesAlone
             it[Keys.LOCAL_ONLY] = profile.keepDataLocalOnly
             it[Keys.ONBOARDING_DONE] = true
+        }
+    }
+
+    val reminderSettings: Flow<ReminderSettings> = data.map { p ->
+        ReminderSettings(
+            ramadan = RamadanSettings(
+                enabled = p[Keys.RAMADAN_ON] ?: false,
+                sahurHhmm = p[Keys.SAHUR] ?: "04:10",
+                iftarHhmm = p[Keys.IFTAR] ?: "18:40",
+                startDate = p[Keys.RAMADAN_START].orEmpty(),
+                endDate = p[Keys.RAMADAN_END].orEmpty()
+            ),
+            doctorReminder = p[Keys.DOCTOR_REMINDER] ?: true,
+            weeklySummary = p[Keys.WEEKLY] ?: false
+        )
+    }
+
+    suspend fun saveReminderSettings(s: ReminderSettings) {
+        context.kejudDataStore.edit {
+            it[Keys.RAMADAN_ON] = s.ramadan.enabled
+            it[Keys.SAHUR] = s.ramadan.sahurHhmm
+            it[Keys.IFTAR] = s.ramadan.iftarHhmm
+            it[Keys.RAMADAN_START] = s.ramadan.startDate
+            it[Keys.RAMADAN_END] = s.ramadan.endDate
+            it[Keys.DOCTOR_REMINDER] = s.doctorReminder
+            it[Keys.WEEKLY] = s.weeklySummary
+        }
+    }
+
+    /** Percobaan OTP disimpan agar kunci 15 menit bertahan setelah aplikasi ditutup. */
+    val otpState: Flow<OtpAttemptState> = data.map {
+        OtpAttemptState(it[Keys.OTP_FAILURES] ?: 0, it[Keys.OTP_LOCKED_UNTIL] ?: 0L)
+    }
+
+    suspend fun saveOtpState(state: OtpAttemptState) {
+        context.kejudDataStore.edit {
+            it[Keys.OTP_FAILURES] = state.failures
+            it[Keys.OTP_LOCKED_UNTIL] = state.lockedUntilMillis
+        }
+    }
+
+    /** Kode pasien yang ditautkan pendamping (fitur Hubungkan pasien; tanpa server hanya disimpan lokal). */
+    val linkedPatientCode: Flow<String> = data.map { it[Keys.LINKED_CODE].orEmpty() }
+
+    suspend fun saveLinkedPatient(code: String, relation: String) {
+        context.kejudDataStore.edit {
+            it[Keys.LINKED_CODE] = code
+            it[Keys.LINKED_RELATION] = relation
         }
     }
 

@@ -2,39 +2,41 @@ package com.kejud.app.domain.spkk
 
 import com.kejud.app.domain.model.ConditionLevel
 
+data class TreeDecision(
+    val level: ConditionLevel,
+    /** Simpul daun N1..N6 sesuai dokumen perancangan PAIM. */
+    val node: String,
+    val reason: String
+)
+
 /**
- * Decision Tree berbasis aturan untuk mengklasifikasikan kondisi (Ringan/Sedang/Berat).
- *
- * Ambang mengacu pada praktik umum (kejang > 5 menit dianggap darurat), namun HANYA
- * dipakai sebagai alat bantu pemantauan, bukan diagnosis.
+ * Decision Tree klasifikasi kondisi (riwayat 30 hari):
+ *  N1 bangkitan memanjang (> 5 menit)            -> Berat
+ *  N2 frekuensi >= 4 dan ada cedera               -> Berat
+ *  N3 frekuensi >= 4 tanpa cedera                 -> Sedang
+ *  N4 frekuensi 2-3, rata-rata durasi >= 2 menit  -> Sedang
+ *  N5 frekuensi 2-3, rata-rata durasi < 2 menit   -> Ringan
+ *  N6 frekuensi <= 1                              -> Ringan
+ * Ambang adalah nilai awal rancangan; perlu divalidasi dokter spesialis saraf.
  */
-class DecisionTreeClassifier : DecisionAlgorithm<SeizureStats, ConditionLevel> {
+class DecisionTreeClassifier : DecisionAlgorithm<ClinicalSnapshot, TreeDecision> {
 
-    override fun evaluate(input: SeizureStats): ConditionLevel = classify(input)
-
-    fun classify(stats: SeizureStats): ConditionLevel {
-        if (stats.count == 0) return ConditionLevel.RINGAN
-
-        return when {
-            // Cabang 1: durasi sangat panjang -> berat
-            stats.maxDurationMinutes >= LONG_SEIZURE_MINUTES -> ConditionLevel.BERAT
-            // Cabang 2: sering atau disertai cedera + durasi sedang -> berat
-            stats.countPer30Days >= SEVERE_FREQUENCY_PER_30D -> ConditionLevel.BERAT
-            stats.injuryCount > 0 && stats.maxDurationMinutes >= MEDIUM_SEIZURE_MINUTES -> ConditionLevel.BERAT
-            // Cabang 3: sedang
-            stats.countPer30Days >= MODERATE_FREQUENCY_PER_30D -> ConditionLevel.SEDANG
-            stats.averageDurationMinutes >= MODERATE_AVG_DURATION -> ConditionLevel.SEDANG
-            stats.injuryCount > 0 || stats.lostConsciousnessCount > 0 -> ConditionLevel.SEDANG
-            // Cabang 4: sisanya ringan
-            else -> ConditionLevel.RINGAN
+    override fun evaluate(input: ClinicalSnapshot): TreeDecision = with(input) {
+        when {
+            prolonged30 > 0 ->
+                TreeDecision(ConditionLevel.BERAT, "N1", "Ada bangkitan memanjang (> 5 menit)")
+            count30 >= 4 && injury30 > 0 ->
+                TreeDecision(ConditionLevel.BERAT, "N2", "Frekuensi tinggi disertai cedera")
+            count30 >= 4 ->
+                TreeDecision(ConditionLevel.SEDANG, "N3", "Frekuensi tinggi tanpa cedera")
+            count30 >= 2 && averageDurationMinutes30 >= 2.0 ->
+                TreeDecision(ConditionLevel.SEDANG, "N4", "Frekuensi 2-3 dengan durasi rata-rata >= 2 menit")
+            count30 >= 2 ->
+                TreeDecision(ConditionLevel.RINGAN, "N5", "Frekuensi 2-3 dengan durasi rata-rata < 2 menit")
+            else ->
+                TreeDecision(ConditionLevel.RINGAN, "N6", "Frekuensi rendah (0-1)")
         }
     }
 
-    companion object {
-        const val LONG_SEIZURE_MINUTES = 5
-        const val MEDIUM_SEIZURE_MINUTES = 3
-        const val SEVERE_FREQUENCY_PER_30D = 8.0
-        const val MODERATE_FREQUENCY_PER_30D = 4.0
-        const val MODERATE_AVG_DURATION = 2.0
-    }
+    fun classify(snapshot: ClinicalSnapshot): ConditionLevel = evaluate(snapshot).level
 }

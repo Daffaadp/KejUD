@@ -40,6 +40,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kejud.app.domain.model.RiskAssessmentResult
 import com.kejud.app.ui.AppViewModelProvider
 import com.kejud.app.ui.components.DisclaimerCard
+import com.kejud.app.ui.components.KejudCard
+import com.kejud.app.ui.medication.DoseRow
+import com.kejud.app.domain.medication.DoseStatus
 import com.kejud.app.ui.theme.KejudBackground
 import com.kejud.app.ui.theme.KejudBorder
 import com.kejud.app.ui.theme.KejudPink
@@ -109,10 +112,25 @@ fun DashboardScreen(
         when {
             state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             state.errorMessage != null -> Text(state.errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error)
-            else -> state.assessment?.let { UrgencyCard(it, state.totalSeizureRecords, onOpenRisk) }
+            else -> state.assessment?.let {
+                UrgencyCard(it, it.seizureCount14, state.medication?.missed7Days ?: 0, onOpenRisk)
+            }
         }
 
-        // TODO (Fase 6): kartu "Obat Hari Ini" setelah jadwal obat dibuat.
+        state.medication?.let { med ->
+            if (med.todayDoses.isNotEmpty()) {
+                val taken = med.todayDoses.count { it.status == DoseStatus.TAKEN_ON_TIME || it.status == DoseStatus.TAKEN_LATE }
+                KejudCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("OBAT HARI INI", style = MaterialTheme.typography.labelSmall, color = KejudTextSecondary, modifier = Modifier.weight(1f))
+                            Text("$taken dari ${med.todayDoses.size} diminum", style = MaterialTheme.typography.bodySmall, color = Color(0xFF2E7D32))
+                        }
+                        med.todayDoses.forEach { DoseRow(it, onTake = { viewModel.markTaken(it) }) }
+                    }
+                }
+            }
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ShortcutTile("Pertolongan pertama", onOpenFirstAid, Modifier.weight(1f))
@@ -125,7 +143,7 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun UrgencyCard(result: RiskAssessmentResult, totalRecords: Int, onClick: () -> Unit) {
+private fun UrgencyCard(result: RiskAssessmentResult, count14: Int, missed: Int, onClick: () -> Unit) {
     val level = result.urgencyLevel
     Column(
         modifier = Modifier
@@ -150,7 +168,7 @@ private fun UrgencyCard(result: RiskAssessmentResult, totalRecords: Int, onClick
             color = level.color()
         )
         Text(
-            "$totalRecords catatan kejang · ketuk untuk melihat alasan skor",
+            "$count14 kejang dalam 14 hari · $missed dosis terlewat",
             style = MaterialTheme.typography.bodySmall, color = KejudTextSecondary
         )
     }
@@ -171,3 +189,4 @@ private fun ShortcutTile(label: String, onClick: () -> Unit, modifier: Modifier 
         Text(label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
     }
 }
+

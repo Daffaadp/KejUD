@@ -4,7 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kejud.app.data.prefs.UserPreferences
 import com.kejud.app.data.repository.AuthRepository
+import com.kejud.app.domain.util.OtpAttemptPolicy
+import kotlinx.coroutines.flow.first
 import com.kejud.app.domain.util.PhoneNumberValidator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,7 +79,10 @@ data class OtpUiState(
 
 class OtpViewModel(
     savedStateHandle: SavedStateHandle,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val prefs: UserPreferences,
+    private val policy: OtpAttemptPolicy = OtpAttemptPolicy(),
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
 
     // Argumen navigasi; null-safety eksplisit, bukan "!!".
@@ -100,10 +106,29 @@ class OtpViewModel(
         }
         _uiState.update { it.copy(isVerifying = true, errorMessage = null) }
         viewModelScope.launch {
+            val attempts = prefs.otpState.first()
+            val now = clock()
+            if (policy.isLocked(attempts, now)) {
+                val minutes = (policy.remainingLockMillis(attempts, now) + 59_999L) / 60_000L
+                _uiState.update {
+                    it.copy(isVerifying = false, errorMessage = "Terkunci. Coba lagi dalam $minutes menit. Data kejang tetap bisa dicatat tanpa akun.")
+                }
+                return@launch
+            }
             authRepository.verifyOtp(PhoneNumberValidator.toE164(phoneDigits), state.code)
-                .onSuccess { _uiState.update { it.copy(isVerifying = false, isVerified = true) } }
+                .onSuccess {
+                    prefs.saveOtpState(policy.recordSuccess())
+                    _uiState.update { it.copy(isVerifying = false, isVerified = true) }
+                }
                 .onFailure { e ->
-                    _uiState.update { it.copy(isVerifying = false, errorMessage = e.message ?: "Verifikasi gagal.") }
+                    val next = policy.recordFailure(attempts, now)
+                    prefs.saveOtpState(next)
+                    val msg = if (policy.isLocked(next, now)) {
+                        "Kode salah 3 kali. Masuk dikunci 15 menit. Data kejang tetap bisa dicatat tanpa akun."
+                    } else {
+                        "${e.message ?: "Kode tidak cocok."} Sisa ${policy.remainingAttempts(next)} kali percobaan."
+                    }
+                    _uiState.update { it.copy(isVerifying = false, errorMessage = msg) }
                 }
         }
     }

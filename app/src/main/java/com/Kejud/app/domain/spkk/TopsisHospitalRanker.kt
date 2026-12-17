@@ -5,75 +5,93 @@ import com.kejud.app.domain.model.HospitalRankedItem
 import com.kejud.app.domain.util.HaversineCalculator
 import kotlin.math.sqrt
 
+/** Lokasi null = GPS tidak tersedia; jarak dikeluarkan dari perhitungan. */
 data class TopsisInput(
     val hospitals: List<Hospital>,
-    val userLatitude: Double,
-    val userLongitude: Double
+    val userLatitude: Double?,
+    val userLongitude: Double?
 )
 
+data class TopsisWeights(
+    val distance: Double,
+    val neurology: Double,
+    val bpjs: Double,
+    val emergency24h: Double,
+    val rating: Double
+) {
+    fun sum() = distance + neurology + bpjs + emergency24h + rating
+
+    /** Bobot jarak dibuang, sisanya dinormalkan proporsional (jumlah tetap 1). */
+    fun withoutDistance(): TopsisWeights {
+        val rest = sum() - distance
+        return TopsisWeights(0.0, neurology / rest, bpjs / rest, emergency24h / rest, rating / rest)
+    }
+
+    companion object {
+        val DEFAULT = TopsisWeights(0.30, 0.25, 0.20, 0.15, 0.10)
+    }
+}
+
 /**
- * TOPSIS untuk meranking RS rujukan.
- * Kriteria: Jarak [Cost], Poli Saraf [Benefit], BPJS [Benefit], Rating [Benefit], Buka 24 jam [Benefit].
+ * TOPSIS peringkat RS rujukan. Kolom: [jarak (cost), poli saraf, BPJS, IGD 24 jam, rating] (benefit).
  */
-class TopsisHospitalRanker : DecisionAlgorithm<TopsisInput, List<HospitalRankedItem>> {
+class TopsisHospitalRanker(
+    private val defaultWeights: TopsisWeights = TopsisWeights.DEFAULT
+) : DecisionAlgorithm<TopsisInput, List<HospitalRankedItem>> {
 
     override fun evaluate(input: TopsisInput): List<HospitalRankedItem> {
         val hospitals = input.hospitals
         if (hospitals.isEmpty()) return emptyList()
 
-        val distances = hospitals.map {
-            HaversineCalculator.distanceKm(input.userLatitude, input.userLongitude, it.latitude, it.longitude)
-        }
+        val lat = input.userLatitude
+        val lon = input.userLongitude
+        val hasLocation = lat != null && lon != null
 
-        // Matriks keputusan: baris = RS, kolom = kriteria (urutan sama dengan WEIGHTS/IS_BENEFIT).
-        val matrix: List<DoubleArray> = hospitals.mapIndexed { i, h ->
+        val distances: List<Double?> = hospitals.map {
+            if (hasLocation) HaversineCalculator.distanceKm(lat!!, lon!!, it.latitude, it.longitude) else null
+        }
+        val w = if (hasLocation) defaultWeights else defaultWeights.withoutDistance()
+        val weights = doubleArrayOf(w.distance, w.neurology, w.bpjs, w.emergency24h, w.rating)
+
+        val matrix = hospitals.mapIndexed { i, h ->
             doubleArrayOf(
-                distances[i],
+                distances[i] ?: 0.0,
                 if (h.hasNeurologyClinic) 1.0 else 0.0,
                 if (h.acceptsBpjs) 1.0 else 0.0,
-                h.rating,
-                if (h.is24Hours) 1.0 else 0.0
+                if (h.is24Hours) 1.0 else 0.0,
+                h.rating
             )
         }
 
-        val cols = WEIGHTS.size
-        // 1. Normalisasi vektor
+        val cols = weights.size
         val norms = DoubleArray(cols) { c -> sqrt(matrix.sumOf { it[c] * it[c] }) }
-        // 2. Normalisasi terbobot
-        val weighted: List<DoubleArray> = matrix.map { row ->
-            DoubleArray(cols) { c -> if (norms[c] == 0.0) 0.0 else row[c] / norms[c] * WEIGHTS[c] }
+        val weighted = matrix.map { row ->
+            DoubleArray(cols) { c -> if (norms[c] == 0.0) 0.0 else row[c] / norms[c] * weights[c] }
         }
-        // 3. Solusi ideal positif/negatif
-        val idealBest = DoubleArray(cols) { c ->
-            val column = weighted.map { it[c] }
-            if (IS_BENEFIT[c]) column.max() else column.min()
+        val best = DoubleArray(cols) { c ->
+            val col = weighted.map { it[c] }
+            if (IS_BENEFIT[c]) col.max() else col.min()
         }
-        val idealWorst = DoubleArray(cols) { c ->
-            val column = weighted.map { it[c] }
-            if (IS_BENEFIT[c]) column.min() else column.max()
+        val worst = DoubleArray(cols) { c ->
+            val col = weighted.map { it[c] }
+            if (IS_BENEFIT[c]) col.min() else col.max()
         }
-        // 4. Jarak ke solusi ideal dan skor preferensi
         val scores = weighted.map { row ->
-            val dPlus = euclidean(row, idealBest)
-            val dMinus = euclidean(row, idealWorst)
+            val dPlus = euclidean(row, best)
+            val dMinus = euclidean(row, worst)
             val sum = dPlus + dMinus
             if (sum == 0.0) 0.5 else dMinus / sum
         }
 
         return hospitals.indices
-            .map { i -> Triple(hospitals[i], distances[i], scores[i]) }
-            .sortedByDescending { it.third }
-            .mapIndexed { index, (hospital, distance, score) ->
-                HospitalRankedItem(hospital, distance, score, rank = index + 1)
-            }
+            .sortedByDescending { scores[it] }
+            .mapIndexed { rank, i -> HospitalRankedItem(hospitals[i], distances[i], scores[i], rank + 1) }
     }
 
     private fun euclidean(a: DoubleArray, b: DoubleArray): Double =
         sqrt(a.indices.sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
 
     companion object {
-        /** Urutan: Jarak, Poli Saraf, BPJS, Rating, 24 Jam. Total = 1.0. */
-        val WEIGHTS = doubleArrayOf(0.30, 0.25, 0.15, 0.15, 0.15)
         val IS_BENEFIT = booleanArrayOf(false, true, true, true, true)
     }
 }

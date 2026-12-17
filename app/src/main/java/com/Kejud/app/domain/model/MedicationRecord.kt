@@ -6,7 +6,11 @@ class MedicationRecord(
     notes: String? = null,
     attachmentUri: String? = null,
     val medicationName: String,
-    val takenOnTime: Boolean
+    val takenOnTime: Boolean,
+    /** Jadwal yang dikonfirmasi (null = catatan manual lama). */
+    val scheduleId: Long? = null,
+    /** Tanggal dosis terjadwal, format yyyy-MM-dd. */
+    val scheduledDate: String? = null
 ) : BaseHealthRecord(id, timestamp, notes, attachmentUri) {
 
     override fun toSummaryText(): String {

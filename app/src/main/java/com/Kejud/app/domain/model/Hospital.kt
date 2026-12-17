@@ -9,13 +9,15 @@ data class Hospital(
     val hasNeurologyClinic: Boolean,
     val acceptsBpjs: Boolean,
     val rating: Double,
+    /** Layanan IGD 24 jam. */
     val is24Hours: Boolean,
     val phoneNumber: String?
 )
 
 data class HospitalRankedItem(
     val hospital: Hospital,
-    val distanceKm: Double,
+    /** null bila lokasi pengguna tidak tersedia (GPS mati). */
+    val distanceKm: Double?,
     val preferenceScore: Double,
     val rank: Int
 )

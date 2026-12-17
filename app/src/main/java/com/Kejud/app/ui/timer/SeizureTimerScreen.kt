@@ -20,6 +20,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +94,7 @@ private val AlertBg = Color(0xFFC62828)
 fun SeizureTimerRoute(
     onStopped: (durationSeconds: Int, startMillis: Long) -> Unit,
     onBack: () -> Unit,
+    onOpenGuide: () -> Unit,
     viewModel: SeizureTimerViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -109,7 +112,8 @@ fun SeizureTimerRoute(
         onStop = { onStopped(viewModel.finalDurationSeconds(), viewModel.startWallMillis) },
         // ACTION_DIAL (bukan ACTION_CALL): tidak butuh izin, pengguna menekan panggil sendiri.
         onEmergency = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) },
-        onBack = onBack
+        onBack = onBack,
+        onOpenGuide = onOpenGuide
     )
 }
 
@@ -118,7 +122,8 @@ fun SeizureTimerScreen(
     state: TimerUiState,
     onStop: () -> Unit,
     onEmergency: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenGuide: () -> Unit
 ) {
     val over = state.isOverFiveMinutes
     Column(
@@ -132,7 +137,7 @@ fun SeizureTimerScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (over) {
-            Text("PERINGATAN", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            Text("⚠", color = Color.White, fontSize = 40.sp)
             Text(
                 state.elapsedSeconds.toClockText(),
                 color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.Bold
@@ -142,12 +147,30 @@ fun SeizureTimerScreen(
                 "Ini kondisi gawat darurat. Segera cari pertolongan medis sekarang juga.",
                 color = Color.White, style = MaterialTheme.typography.bodyMedium
             )
-            // TODO: kotak "Sambil menunggu bantuan" (3 langkah) - teks harus disalin dari Figma, bukan dikarang.
+            Column(
+                modifier = Modifier.fillMaxWidth().background(Color.White, androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("SAMBIL MENUNGGU BANTUAN", color = AlertBg, style = MaterialTheme.typography.labelSmall)
+                listOf(
+                    "Tetap miringkan tubuh ke satu sisi agar tidak tersedak",
+                    "Jangan masukkan benda apa pun ke dalam mulut",
+                    "Catat jam mulai kejang untuk diberitahukan ke petugas"
+                ).forEachIndexed { i, t ->
+                    Row {
+                        Text("${i + 1}", color = AlertBg, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp))
+                        Text(t, color = Color(0xFF241F2B), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
             Button(
                 onClick = onEmergency,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = AlertBg)
             ) { Text("Hubungi IGD terdekat (112)") }
+            OutlinedButton(onClick = onOpenGuide, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Text("Buka panduan pertolongan pertama", color = Color.White)
+            }
         } else {
             Text("KEJANG BERLANGSUNG", color = Color.White, style = MaterialTheme.typography.labelSmall)
             Text(
@@ -178,8 +201,9 @@ fun SeizureTimerScreen(
                     "Jangan tahan gerakan tubuhnya",
                     "Jangan masukkan apa pun ke mulut"
                 ).forEachIndexed { i, t ->
-                    Text("${i + 1}. $t", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    Text(t, color = Color.White, style = MaterialTheme.typography.bodyMedium)
                 }
+                TextButton(onClick = onOpenGuide) { Text("Buka panduan lengkap", color = Color(0xFFF48FB1)) }
             }
         }
 

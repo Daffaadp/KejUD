@@ -7,7 +7,7 @@ data class SeizureStats(
     val windowDays: Int,
     val count: Int,
     val averageDurationMinutes: Double,
-    val maxDurationMinutes: Int,
+    val maxDurationMinutes: Double,
     val averageRecoveryMinutes: Double,
     val injuryCount: Int,
     val lostConsciousnessCount: Int
@@ -24,14 +24,14 @@ data class SeizureStats(
             val from = nowMillis - windowDays * DAY_MILLIS
             val inWindow = records.filter { it.timestamp in from..nowMillis }
             if (inWindow.isEmpty()) {
-                return SeizureStats(windowDays, 0, 0.0, 0, 0.0, 0, 0)
+                return SeizureStats(windowDays, 0, 0.0, 0.0, 0.0, 0, 0)
             }
             return SeizureStats(
                 windowDays = windowDays,
                 count = inWindow.size,
                 averageDurationMinutes = inWindow.map { it.durationMinutes }.average(),
                 maxDurationMinutes = inWindow.maxOf { it.durationMinutes },
-                averageRecoveryMinutes = inWindow.map { it.recoveryMinutes }.average(),
+                averageRecoveryMinutes = inWindow.map { it.recoveryMinutes.toDouble() }.average(),
                 injuryCount = inWindow.count { it.hasInjury },
                 lostConsciousnessCount = inWindow.count { it.lostConsciousness }
             )

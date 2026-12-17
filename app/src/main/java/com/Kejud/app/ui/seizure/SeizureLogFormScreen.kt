@@ -1,6 +1,9 @@
 package com.kejud.app.ui.seizure
 
+import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,20 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,195 +29,205 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import com.kejud.app.data.repository.SeizureRepository
-import com.kejud.app.domain.model.SeizureActivity
+import com.kejud.app.data.storage.AttachmentStore
 import com.kejud.app.domain.model.SeizureRecord
-import com.kejud.app.domain.model.SeizureType
 import com.kejud.app.ui.AppViewModelProvider
+import com.kejud.app.ui.components.KejudCard
+import com.kejud.app.ui.components.LabeledRow
+import com.kejud.app.ui.components.PrimaryButton
+import com.kejud.app.ui.components.ScreenHeader
+import com.kejud.app.ui.components.SecondaryButton
+import com.kejud.app.ui.theme.KejudAlertBg
+import com.kejud.app.ui.theme.KejudAlertBorder
 import com.kejud.app.ui.theme.KejudBackground
+import com.kejud.app.ui.theme.KejudBorder
 import com.kejud.app.ui.theme.KejudPink
+import com.kejud.app.ui.theme.KejudSurface
 import com.kejud.app.ui.theme.KejudTextSecondary
+import com.kejud.app.ui.theme.KejudWarnBg
+import com.kejud.app.ui.theme.KejudWarnBorder
+import com.kejud.app.ui.theme.KejudWarnText
+import com.kejud.app.ui.components.ChipGroup
+import com.kejud.app.ui.util.toDurationWords
+import com.kejud.app.ui.util.toLongDateTimeText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
-data class SeizureLogUiState(
-    val step: Int = 1,
-    val minutes: String = "0",
-    val seconds: String = "0",
-    val startMillis: Long = 0L,
-    val type: SeizureType = SeizureType.TIDAK_DIKETAHUI,
-    val activity: SeizureActivity? = null,
-    val hasInjury: Boolean = false,
-    /** Masukan kriteria C6 SAW. Opsional; kosong dianggap 0. */
-    val recoveryMinutes: String = "",
-    val errorMessage: String? = null,
-    val isSaving: Boolean = false,
-    val saved: Boolean = false
-) {
-    val durationSeconds: Int get() = (minutes.toIntOrNull() ?: 0) * 60 + (seconds.toIntOrNull() ?: 0)
-}
+data class SeizureDetailUiState(
+    val loaded: Boolean = false,
+    val record: SeizureRecord? = null,
+    val deleted: Boolean = false
+)
 
-class SeizureLogViewModel(
+class SeizureDetailViewModel(
     savedStateHandle: SavedStateHandle,
-    private val repository: SeizureRepository,
-    private val wallClock: () -> Long = { System.currentTimeMillis() }
+    private val repository: SeizureRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        run {
-            val duration = savedStateHandle.get<Int>(ARG_DURATION) ?: 0
-            val start = savedStateHandle.get<Long>(ARG_START)?.takeIf { it > 0L } ?: wallClock()
-            SeizureLogUiState(minutes = (duration / 60).toString(), seconds = (duration % 60).toString(), startMillis = start)
-        }
-    )
-    val uiState: StateFlow<SeizureLogUiState> = _uiState.asStateFlow()
+    private val recordId: Long = requireNotNull(savedStateHandle.get<Long>(ARG_ID)) { "recordId wajib ada" }
+    private val _uiState = MutableStateFlow(SeizureDetailUiState())
+    val uiState: StateFlow<SeizureDetailUiState> = _uiState.asStateFlow()
 
-    fun onMinutes(v: String) = _uiState.update { it.copy(minutes = v.filter(Char::isDigit).take(3), errorMessage = null) }
-    fun onSeconds(v: String) = _uiState.update { it.copy(seconds = v.filter(Char::isDigit).take(2), errorMessage = null) }
-    fun onType(v: SeizureType) = _uiState.update { it.copy(type = v) }
-    fun onActivity(v: SeizureActivity) = _uiState.update { it.copy(activity = v) }
-    fun onInjury(v: Boolean) = _uiState.update { it.copy(hasInjury = v) }
-    fun onRecovery(v: String) = _uiState.update { it.copy(recoveryMinutes = v.filter(Char::isDigit).take(3)) }
-    fun back() = _uiState.update { it.copy(step = 1) }
+    init { reload() }
 
-    fun next() {
-        if (_uiState.value.durationSeconds <= 0) {
-            _uiState.update { it.copy(errorMessage = "Durasi harus lebih dari 0 detik.") }
-            return
-        }
-        _uiState.update { it.copy(step = 2, errorMessage = null) }
-    }
-
-    fun save() {
-        val s = _uiState.value
-        if (s.isSaving) return
-        val record = SeizureRecord(
-            timestamp = s.startMillis,
-            durationSeconds = s.durationSeconds,
-            recoveryMinutes = s.recoveryMinutes.toIntOrNull() ?: 0,
-            type = s.type,
-            activity = s.activity,
-            hasInjury = s.hasInjury
-        )
-        _uiState.update { it.copy(isSaving = true, errorMessage = null) }
+    fun reload() {
         viewModelScope.launch {
-            repository.save(record)
-                .onSuccess { _uiState.update { it.copy(isSaving = false, saved = true) } }
-                .onFailure { e -> _uiState.update { it.copy(isSaving = false, errorMessage = e.message) } }
+            _uiState.value = _uiState.value.copy(loaded = true, record = repository.getById(recordId))
         }
     }
 
-    companion object {
-        const val ARG_DURATION = "durationSeconds"
-        const val ARG_START = "startMillis"
+    fun toggleFlag() {
+        val r = _uiState.value.record ?: return
+        viewModelScope.launch {
+            repository.save(r.copyWith(flagged = !r.flaggedForDoctor))
+            reload()
+        }
     }
+
+    fun delete() {
+        viewModelScope.launch {
+            repository.delete(recordId)
+            _uiState.value = _uiState.value.copy(deleted = true)
+        }
+    }
+
+    companion object { const val ARG_ID = "recordId" }
 }
 
+private fun SeizureRecord.copyWith(flagged: Boolean) = SeizureRecord(
+    id = id, timestamp = timestamp, notes = notes, attachmentUri = attachmentUri,
+    durationSeconds = durationSeconds, recoveryMinutes = recoveryMinutes, type = type, activity = activity,
+    triggers = triggers, hasInjury = hasInjury, lostConsciousness = lostConsciousness,
+    missedMedication = missedMedication, consciousness = consciousness, recordedBy = recordedBy,
+    signs = signs, postIctalStates = postIctalStates, videoUri = videoUri, flaggedForDoctor = flagged
+)
+
 @Composable
-fun SeizureLogFormRoute(
-    onSaved: () -> Unit,
-    onClose: () -> Unit,
-    viewModel: SeizureLogViewModel = viewModel(factory = AppViewModelProvider.Factory)
+fun SeizureDetailRoute(
+    onBack: () -> Unit,
+    onEdit: (Long) -> Unit,
+    attachmentStore: AttachmentStore,
+    viewModel: SeizureDetailViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(state.saved) { if (state.saved) onSaved() }
+    LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val r = state.record
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(KejudBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Langkah ${state.step} dari 2", style = MaterialTheme.typography.bodySmall, color = KejudTextSecondary, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("Tutup") }
+    Column(Modifier.fillMaxSize().background(KejudBackground).statusBarsPadding()) {
+        Column(Modifier.background(KejudSurface).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            ScreenHeader(
+                title = r?.timestamp?.toLongDateTimeText() ?: "Detail kejadian",
+                onBack = onBack,
+                trailing = {
+                    if (r != null) TextButton(onClick = { onEdit(r.id) }) { Text("Sunting", color = KejudPink) }
+                }
+            )
         }
-        LinearProgressIndicator(progress = { state.step / 2f }, modifier = Modifier.fillMaxWidth(), color = KejudPink)
-
-        if (state.step == 1) {
-            Text("Catat kejadian kejang", style = MaterialTheme.typography.headlineMedium)
-            Text("Durasi terukur otomatis; dapat diedit manual.", style = MaterialTheme.typography.bodyMedium, color = KejudTextSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.minutes, onValueChange = viewModel::onMinutes, singleLine = true,
-                    label = { Text("Menit") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = state.seconds, onValueChange = viewModel::onSeconds, singleLine = true,
-                    label = { Text("Detik") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Text("Jenis kejang", style = MaterialTheme.typography.titleMedium)
-            TypeDropdown(state.type, viewModel::onType)
-            Text("Mengikuti klasifikasi ILAE 2017", style = MaterialTheme.typography.bodySmall, color = KejudTextSecondary)
-            state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(
-                onClick = viewModel::next,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = KejudPink)
-            ) { Text("Lanjut ke langkah 2") }
-            TextButton(onClick = viewModel::save, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("Simpan dan lengkapi nanti")
-            }
-        } else {
-            Text("Rincian tambahan", style = MaterialTheme.typography.headlineMedium)
-            Text("Boleh diisi menyusul.", style = MaterialTheme.typography.bodyMedium, color = KejudTextSecondary)
-            Text("Aktivitas saat bangkitan", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeizureActivity.entries.forEach { a ->
-                    FilterChip(selected = state.activity == a, onClick = { viewModel.onActivity(a) }, label = { Text(a.label) })
+        if (r == null) {
+            Text(
+                if (state.loaded) "Catatan tidak ditemukan." else "Memuat...",
+                modifier = Modifier.padding(20.dp), color = KejudTextSecondary
+            )
+            return@Column
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (r.isProlonged) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KejudAlertBg)
+                        .border(1.dp, KejudAlertBorder, RoundedCornerShape(14.dp)).padding(14.dp)
+                ) {
+                    Text("Bangkitan memanjang", style = MaterialTheme.typography.titleMedium, color = Color(0xFFC62828))
+                    Text(
+                        "Durasi ${r.durationSeconds.toDurationWords()}, melewati ambang 5 menit",
+                        style = MaterialTheme.typography.bodySmall, color = Color(0xFF9C2B2B)
+                    )
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Ada cedera saat kejang", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Switch(checked = state.hasInjury, onCheckedChange = viewModel::onInjury)
+            KejudCard {
+                Column {
+                    LabeledRow("Jenis kejang", r.type.label)
+                    LabeledRow("Durasi", r.durationSeconds.toDurationWords())
+                    LabeledRow("Kesadaran", r.consciousness?.label ?: "-")
+                    LabeledRow("Aktivitas", r.activity?.label ?: "-")
+                    LabeledRow("Pasca-bangkitan", r.postIctalStates.joinToString(", ").ifEmpty { "-" })
+                    LabeledRow("Dicatat oleh", r.recordedBy.label)
+                    if (r.recoveryMinutes > 0) LabeledRow("Lama pulih", "${r.recoveryMinutes} menit")
+                }
             }
-            // Tidak ada di Figma; dibutuhkan kriteria C6 SAW (pemulihan > 30 menit).
-            OutlinedTextField(
-                value = state.recoveryMinutes, onValueChange = viewModel::onRecovery, singleLine = true,
-                label = { Text("Lama pulih (menit, opsional)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
-            )
-            state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(
-                onClick = viewModel::save,
-                enabled = !state.isSaving,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = KejudPink)
-            ) { Text("Simpan kejadian") }
-            OutlinedButton(onClick = viewModel::back, modifier = Modifier.fillMaxWidth()) { Text("Kembali") }
-            // TODO: pemicu, tanda penyerta, kesadaran, dicatat oleh, kondisi pasca-bangkitan, foto/video.
+            if (r.triggers.isNotEmpty()) {
+                Text("Pemicu", style = MaterialTheme.typography.titleMedium)
+                ChipGroup(r.triggers, { true }, {}, { it })
+            }
+            if (r.signs.isNotEmpty()) {
+                Text("Tanda penyerta", style = MaterialTheme.typography.titleMedium)
+                ChipGroup(r.signs, { false }, {}, { it })
+            }
+            if (r.hasInjury || r.attachmentUri != null || r.videoUri != null) {
+                Text("Cedera dan lampiran", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    r.attachmentUri?.takeIf { attachmentStore.exists(it) }?.let { path ->
+                        AsyncImage(
+                            model = File(path), contentDescription = "Foto kejadian",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(120.dp).clip(RoundedCornerShape(14.dp))
+                        )
+                    }
+                    r.videoUri?.takeIf { attachmentStore.exists(it) }?.let { path ->
+                        Box(
+                            Modifier.size(120.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFEFE3E8))
+                                .border(1.dp, KejudBorder, RoundedCornerShape(14.dp))
+                                .clickable {
+                                    val intent = Intent(Intent.ACTION_VIEW)
+                                        .setDataAndType(attachmentStore.uriForPath(path), "video/*")
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    runCatching { context.startActivity(intent) }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) { Text("Putar video", style = MaterialTheme.typography.bodySmall, color = KejudTextSecondary) }
+                    }
+                }
+            }
+            if (r.flaggedForDoctor) {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KejudWarnBg)
+                        .border(1.dp, KejudWarnBorder, RoundedCornerShape(12.dp)).padding(12.dp)
+                ) { Text("Kejadian ini masuk ringkasan dokter.", style = MaterialTheme.typography.bodySmall, color = KejudWarnText) }
+            }
+            TextButton(onClick = { confirmDelete = true }) { Text("Hapus catatan", color = MaterialTheme.colorScheme.error) }
+        }
+        Box(Modifier.background(KejudSurface).padding(horizontal = 20.dp, vertical = 12.dp)) {
+            if (r.flaggedForDoctor) SecondaryButton("Keluarkan dari ringkasan dokter", viewModel::toggleFlag)
+            else PrimaryButton("Masukkan ke ringkasan dokter", viewModel::toggleFlag)
         }
     }
-}
 
-@Composable
-private fun TypeDropdown(selected: SeizureType, onSelected: (SeizureType) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(selected.label, modifier = Modifier.weight(1f))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            SeizureType.entries.forEach { t ->
-                DropdownMenuItem(text = { Text(t.label) }, onClick = { onSelected(t); expanded = false })
-            }
-        }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus catatan?") },
+            text = { Text("Catatan kejang ini akan dihapus dan skor urgensi dihitung ulang.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.delete() }) { Text("Hapus") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Batal") } }
+        )
     }
 }
