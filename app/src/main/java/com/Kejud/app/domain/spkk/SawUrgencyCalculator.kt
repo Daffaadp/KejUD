@@ -1,6 +1,7 @@
 package com.kejud.app.domain.spkk
 
 import com.kejud.app.domain.model.ConditionLevel
+import com.kejud.app.domain.model.PatientProfile
 import com.kejud.app.domain.model.RiskAssessmentResult
 import com.kejud.app.domain.model.SeizureRecord
 import com.kejud.app.domain.model.UrgencyLevel
@@ -8,15 +9,15 @@ import com.kejud.app.domain.model.UrgencyLevel
 /** Input SAW: riwayat kejang + tingkat kepatuhan obat pada jendela waktu tertentu. */
 data class SawInput(
     val records: List<SeizureRecord>,
-    val medicationAdherence: Double,
+    val missedDoses7Days: Int = 0,
+    val profile: PatientProfile = PatientProfile(),
+    val medicationAdherence: Double = 1.0,
     val windowDays: Int = 30,
     val nowMillis: Long = System.currentTimeMillis()
 )
 
 /**
- * Simple Additive Weighting: skor urgensi 0–100 dari 5 kriteria berbobot
- * (Frekuensi 35%, Durasi 25%, Recovery 15%, Cedera 15%, Kepatuhan Obat 10%).
- * Semua kriteria bertipe benefit terhadap urgensi (nilai tinggi = lebih mendesak).
+ * Simple Additive Weighting: skor urgensi 0–100 dari 5 kriteria berbobot.
  */
 class SawUrgencyCalculator(
     private val classifier: DecisionAlgorithm<SeizureStats, ConditionLevel> = DecisionTreeClassifier()
@@ -38,7 +39,6 @@ class SawUrgencyCalculator(
         val score = WEIGHTS.entries.sumOf { (name, weight) -> weight * (criteria[name] ?: 0.0) } * 100.0
 
         val baseUrgency = urgencyFor(score)
-        // Kondisi berat tidak boleh berurgensi di bawah Tinggi.
         val urgency = if (condition == ConditionLevel.BERAT) baseUrgency.atLeast(UrgencyLevel.TINGGI) else baseUrgency
 
         return RiskAssessmentResult(
@@ -98,7 +98,6 @@ class SawUrgencyCalculator(
         const val INJURY = "Cedera"
         const val ADHERENCE = "Kepatuhan Obat"
 
-        /** Bobot kriteria; total = 1.0. */
         val WEIGHTS: Map<String, Double> = linkedMapOf(
             FREQUENCY to 0.35,
             DURATION to 0.25,
@@ -107,7 +106,7 @@ class SawUrgencyCalculator(
             ADHERENCE to 0.10
         )
 
-        const val FREQUENCY_CAP = 15.0          // kejang / 30 hari
+        const val FREQUENCY_CAP = 15.0
         const val DURATION_CAP_MINUTES = 5.0
         const val RECOVERY_CAP_MINUTES = 60.0
         private const val FACTOR_THRESHOLD = 0.5

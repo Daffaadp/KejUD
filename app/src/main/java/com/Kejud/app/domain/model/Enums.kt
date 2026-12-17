@@ -24,5 +24,14 @@ enum class SeizureType(val label: String) {
     FOKAL("Fokal"),
     ABSANS("Absans"),
     MIOKLONIK("Mioklonik"),
-    LAINNYA("Lainnya")
+    LAINNYA("Lainnya"),
+    TIDAK_DIKETAHUI("Tidak Diketahui")
+}
+
+enum class SeizureActivity(val label: String) {
+    ISTIRAHAT("Sedang Istirahat / Tidur"),
+    AKTIVITAS_RINGAN("Aktivitas Ringan"),
+    OLAHRAGA("Olahraga / Fisik Berat"),
+    BEKERJA_BELAJAR("Bekerja / Belajar"),
+    TIDAK_DIKETAHUI("Tidak Diketahui")
 }

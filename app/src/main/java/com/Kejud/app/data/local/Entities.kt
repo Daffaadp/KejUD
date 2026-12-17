@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.kejud.app.domain.model.Hospital
 import com.kejud.app.domain.model.MedicationRecord
+import com.kejud.app.domain.model.SeizureActivity
 import com.kejud.app.domain.model.SeizureRecord
 import com.kejud.app.domain.model.SeizureType
 
@@ -11,9 +12,10 @@ import com.kejud.app.domain.model.SeizureType
 data class SeizureEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val timestamp: Long,
-    val durationMinutes: Int,
+    val durationSeconds: Int,
     val recoveryMinutes: Int,
     val seizureType: String,
+    val activity: String?,
     val triggersCsv: String,
     val hasInjury: Boolean,
     val lostConsciousness: Boolean,
@@ -54,10 +56,11 @@ fun SeizureEntity.toDomain(): SeizureRecord = SeizureRecord(
     timestamp = timestamp,
     notes = notes,
     attachmentUri = photoUri,
-    durationMinutes = durationMinutes,
+    durationSeconds = durationSeconds,
     recoveryMinutes = recoveryMinutes,
-    // valueOf aman: nilai tak dikenal jatuh ke LAINNYA
-    type = runCatching { SeizureType.valueOf(seizureType) }.getOrDefault(SeizureType.LAINNYA),
+    // valueOf aman: nilai tak dikenal jatuh ke TIDAK_DIKETAHUI / null
+    type = runCatching { SeizureType.valueOf(seizureType) }.getOrDefault(SeizureType.TIDAK_DIKETAHUI),
+    activity = activity?.let { runCatching { SeizureActivity.valueOf(it) }.getOrNull() },
     triggers = triggersCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() },
     hasInjury = hasInjury,
     lostConsciousness = lostConsciousness,
@@ -67,9 +70,10 @@ fun SeizureEntity.toDomain(): SeizureRecord = SeizureRecord(
 fun SeizureRecord.toEntity(): SeizureEntity = SeizureEntity(
     id = id,
     timestamp = timestamp,
-    durationMinutes = durationMinutes,
+    durationSeconds = durationSeconds,
     recoveryMinutes = recoveryMinutes,
     seizureType = type.name,
+    activity = activity?.name,
     triggersCsv = triggers.joinToString(","),
     hasInjury = hasInjury,
     lostConsciousness = lostConsciousness,

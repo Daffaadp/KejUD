@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import com.kejud.app.data.local.AppDatabase
+import com.kejud.app.data.prefs.UserPreferences
 import com.kejud.app.data.remote.HospitalApiService
 import com.kejud.app.data.repository.AuthRepository
 import com.kejud.app.data.repository.FakeAuthRepository
@@ -23,6 +24,7 @@ class AppContainer(context: Context) {
     val medicationRepository: MedicationRepository
     val hospitalRepository: HospitalRepository
     val authRepository: AuthRepository = FakeAuthRepository()
+    val userPreferences: UserPreferences = UserPreferences(context.applicationContext)
 
     init {
         var seizureRepo: SeizureRepository? = null
