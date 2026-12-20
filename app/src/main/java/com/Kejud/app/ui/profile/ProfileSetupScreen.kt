@@ -1,6 +1,8 @@
 package com.kejud.app.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +45,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kejud.app.data.prefs.UserPreferences
 import com.kejud.app.data.prefs.UserProfile
 import com.kejud.app.ui.AppViewModelProvider
+import com.kejud.app.ui.components.DateSelectDialog
+import com.kejud.app.ui.components.parseDateParts
 import com.kejud.app.ui.theme.KejudBackground
 import com.kejud.app.ui.theme.KejudPink
 import com.kejud.app.ui.theme.KejudTextSecondary
@@ -127,12 +137,35 @@ fun ProfileSetupRoute(
             value = state.name, onValueChange = viewModel::onName, singleLine = true,
             label = { Text("Nama panggilan") }, modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
-            value = state.birthDate, onValueChange = viewModel::onBirthDate, singleLine = true,
-            label = { Text("Tanggal lahir (HH/BB/TTTT)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
-        )
+        // Kalender: ketuk kolom untuk memilih tanggal lahir (disimpan sebagai HH/BB/TTTT, sama seperti sebelumnya).
+        var showBirthDialog by remember { mutableStateOf(false) }
+        if (showBirthDialog) {
+            val (y, m, d) = parseDateParts(state.birthDate, "/", yearFirst = false)
+            val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            DateSelectDialog(
+                title = "Tanggal lahir",
+                initialYear = y, initialMonth = m, initialDay = d,
+                minYear = 1900, maxYear = thisYear,
+                defaultYear = thisYear - 20,
+                notAfterToday = true,
+                onDismiss = { showBirthDialog = false },
+                onConfirm = { yy, mm, dd ->
+                    viewModel.onBirthDate("%02d/%02d/%04d".format(dd, mm, yy))
+                    showBirthDialog = false
+                }
+            )
+        }
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = state.birthDate, onValueChange = {}, readOnly = true, singleLine = true,
+                label = { Text("Tanggal lahir (HH/BB/TTTT)") },
+                placeholder = { Text("Pilih tanggal") },
+                trailingIcon = { Icon(Icons.Filled.CalendarMonth, contentDescription = "Pilih tanggal lahir") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            // Lapisan transparan di atas kolom supaya seluruh kolom bisa diketuk.
+            Box(Modifier.matchParentSize().clickable { showBirthDialog = true })
+        }
         Text("Jenis kelamin", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Laki-laki", "Perempuan").forEach { g ->

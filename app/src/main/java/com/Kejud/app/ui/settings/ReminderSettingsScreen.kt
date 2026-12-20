@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,10 +43,12 @@ import com.kejud.app.data.repository.MedicationScheduleRepository
 import com.kejud.app.domain.medication.RamadanSettings
 import com.kejud.app.domain.model.MedicationSchedule
 import com.kejud.app.ui.AppViewModelProvider
+import com.kejud.app.ui.components.DateSelectDialog
 import com.kejud.app.ui.components.KejudCard
 import com.kejud.app.ui.components.PrimaryButton
 import com.kejud.app.ui.components.ScreenHeader
 import com.kejud.app.ui.components.SectionLabel
+import com.kejud.app.ui.components.parseDateParts
 import com.kejud.app.ui.theme.KejudBackground
 import com.kejud.app.ui.theme.KejudPink
 import com.kejud.app.ui.theme.KejudPinkLight
@@ -122,6 +123,27 @@ fun ReminderSettingsScreen(
         TimePickerDialog(context, { _, hh, mm -> onPicked("%02d:%02d".format(hh, mm)) }, h, m, true).show()
     }
 
+    // Dialog tanggal Ramadan: "start" / "end" / null (tertutup). Disimpan sebagai yyyy-MM-dd,
+    // format yang dibaca RamadanScheduleShifter.
+    var dateTarget by remember { mutableStateOf<String?>(null) }
+    dateTarget?.let { target ->
+        val isStart = target == "start"
+        val current = if (isStart) state.settings.ramadan.startDate else state.settings.ramadan.endDate
+        val (y, m, d) = parseDateParts(current, "-", yearFirst = true)
+        val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        DateSelectDialog(
+            title = if (isStart) "Ramadan mulai" else "Ramadan selesai",
+            initialYear = y, initialMonth = m, initialDay = d,
+            minYear = thisYear - 1, maxYear = thisYear + 5,
+            onDismiss = { dateTarget = null },
+            onConfirm = { yy, mm, dd ->
+                val value = "%04d-%02d-%02d".format(yy, mm, dd)
+                viewModel.updateRamadan { if (isStart) it.copy(startDate = value) else it.copy(endDate = value) }
+                dateTarget = null
+            }
+        )
+    }
+
     Column(Modifier.fillMaxSize().background(KejudBackground).statusBarsPadding()) {
         Column(Modifier.background(KejudSurface).padding(horizontal = 20.dp, vertical = 8.dp)) {
             ScreenHeader("Pengaturan pengingat")
@@ -186,14 +208,8 @@ fun ReminderSettingsScreen(
                             TimeBox("Setelah berbuka", r.iftarHhmm, Modifier.weight(1f)) { pickTime(r.iftarHhmm) { t -> viewModel.updateRamadan { it.copy(iftarHhmm = t) } } }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                r.startDate, { v -> viewModel.updateRamadan { it.copy(startDate = v.take(10)) } },
-                                label = { Text("Mulai (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                r.endDate, { v -> viewModel.updateRamadan { it.copy(endDate = v.take(10)) } },
-                                label = { Text("Selesai (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.weight(1f)
-                            )
+                            DateBox("Mulai", r.startDate, Modifier.weight(1f)) { dateTarget = "start" }
+                            DateBox("Selesai", r.endDate, Modifier.weight(1f)) { dateTarget = "end" }
                         }
                         Text(
                             "Isi tanggal Ramadan sesuai kalender Anda; setelah tanggal selesai jadwal kembali ke jam asli. Konsultasikan perubahan jadwal ini dengan dokter Anda sebelum menerapkannya.",
@@ -236,6 +252,20 @@ private fun TimeBox(label: String, time: String, modifier: Modifier, onClick: ()
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = KejudTextSecondary)
         Text(time, style = MaterialTheme.typography.headlineMedium)
+    }
+}
+
+@Composable
+private fun DateBox(label: String, date: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(KejudBackground).clickable(onClick = onClick).padding(12.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = KejudTextSecondary)
+        Text(
+            if (date.isBlank()) "Pilih tanggal" else date,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (date.isBlank()) KejudTextSecondary else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
