@@ -193,7 +193,7 @@ fun AppNavHost(
                 )
             }
             composable(Routes.MEDICATION) { MedicationScreen(onOpenSettings = { navController.navigate(Routes.SETTINGS) }) }
-            composable(Routes.SETTINGS) { ReminderSettingsScreen() }
+            composable(Routes.SETTINGS) { ReminderSettingsScreen(onLogout = { navController.exitToStart() }) }
 
             // ---- layar lain ----
             composable(Routes.TIMER) {
@@ -256,6 +256,14 @@ fun AppNavHost(
                 PlaceholderScreen("Masuk Dokter", "Sisi dokter (login, verifikasi STR/SIP, dasbor pasien) belum dibuat karena butuh server.")
             }
         }
+    }
+}
+
+/** Keluar akun: kembali ke halaman awal dan buang seluruh back stack. */
+private fun NavHostController.exitToStart() {
+    navigate(Routes.MAIN) {
+        popUpTo(graph.id) { inclusive = true }
+        launchSingleTop = true
     }
 }
 

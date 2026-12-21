@@ -19,10 +19,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +101,14 @@ class ReminderSettingsViewModel(
     fun setDoctorReminder(v: Boolean) = _uiState.update { it.copy(settings = it.settings.copy(doctorReminder = v), saved = false) }
     fun setWeekly(v: Boolean) = _uiState.update { it.copy(settings = it.settings.copy(weeklySummary = v), saved = false) }
 
+    /** Keluar akun: hapus tanda sesi lalu panggil [onDone] untuk pindah ke halaman awal. */
+    fun logout(onDone: () -> Unit) {
+        viewModelScope.launch {
+            prefs.logout()
+            onDone()
+        }
+    }
+
     fun save() {
         val s = _uiState.value
         viewModelScope.launch {
@@ -110,6 +122,7 @@ class ReminderSettingsViewModel(
 
 @Composable
 fun ReminderSettingsScreen(
+    onLogout: () -> Unit = {},
     viewModel: ReminderSettingsViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -141,6 +154,22 @@ fun ReminderSettingsScreen(
                 viewModel.updateRamadan { if (isStart) it.copy(startDate = value) else it.copy(endDate = value) }
                 dateTarget = null
             }
+        )
+    }
+
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Keluar akun?") },
+            text = { Text("Catatan kejang dan obat di ponsel ini tidak dihapus. Kamu akan kembali ke halaman awal.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLogoutDialog = false
+                    viewModel.logout(onLogout)
+                }) { Text("Keluar", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showLogoutDialog = false }) { Text("Batal") } }
         )
     }
 
@@ -228,6 +257,13 @@ fun ReminderSettingsScreen(
                 }
             }
             if (state.saved) Text("Pengaturan tersimpan.", color = Color_Green, style = MaterialTheme.typography.bodyMedium)
+
+            SectionLabel("Akun")
+            OutlinedButton(
+                onClick = { showLogoutDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text("Keluar akun") }
         }
         Box(Modifier.background(KejudSurface).padding(horizontal = 20.dp, vertical = 12.dp)) {
             PrimaryButton("Simpan pengaturan", viewModel::save)

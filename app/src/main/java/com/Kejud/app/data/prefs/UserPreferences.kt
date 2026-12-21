@@ -138,4 +138,12 @@ class UserPreferences(private val context: Context) {
     suspend fun markOnboardingDone() {
         context.kejudDataStore.edit { it[Keys.ONBOARDING_DONE] = true }
     }
+
+    /**
+     * Keluar akun: hanya menghapus tanda sesi, jadi saat aplikasi dibuka lagi pengguna kembali ke halaman awal.
+     * Catatan kejang dan obat (Room) serta profil tidak dihapus.
+     */
+    suspend fun logout() {
+        context.kejudDataStore.edit { it[Keys.ONBOARDING_DONE] = false }
+    }
 }
