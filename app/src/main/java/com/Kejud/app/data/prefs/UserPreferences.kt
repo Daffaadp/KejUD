@@ -12,6 +12,10 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kejud.app.domain.medication.RamadanSettings
+import com.kejud.app.domain.spkk.BeliefLevel
+import com.kejud.app.domain.spkk.TriggerFactor
+import com.kejud.app.domain.spkk.TriggerJournalEntry
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -58,6 +62,7 @@ class UserPreferences(private val context: Context) {
         val OTP_LOCKED_UNTIL = longPreferencesKey("otp_locked_until")
         val LINKED_CODE = stringPreferencesKey("linked_patient_code")
         val LINKED_RELATION = stringPreferencesKey("linked_relation")
+        val TRIGGER_JOURNAL = stringPreferencesKey("trigger_journal")
     }
 
     private val data: Flow<Preferences> = context.kejudDataStore.data.catch { emit(emptyPreferences()) }
@@ -135,6 +140,19 @@ class UserPreferences(private val context: Context) {
         }
     }
 
+    /** Jurnal pemicu harian (masukan Certainty Factor). Disimpan ringkas, maksimal [JOURNAL_KEEP_DAYS] hari. */
+    val triggerJournal: Flow<List<TriggerJournalEntry>> = data.map { decodeJournal(it[Keys.TRIGGER_JOURNAL].orEmpty()) }
+
+    /** Menyimpan (atau mengganti) isian jurnal untuk tanggal [entry]. */
+    suspend fun saveTriggerJournal(entry: TriggerJournalEntry) {
+        context.kejudDataStore.edit { prefs ->
+            val oldest = entry.date.minusDays(JOURNAL_KEEP_DAYS)
+            val kept = decodeJournal(prefs[Keys.TRIGGER_JOURNAL].orEmpty())
+                .filter { it.date != entry.date && it.date.isAfter(oldest) }
+            prefs[Keys.TRIGGER_JOURNAL] = encodeJournal(kept + entry)
+        }
+    }
+
     suspend fun markOnboardingDone() {
         context.kejudDataStore.edit { it[Keys.ONBOARDING_DONE] = true }
     }
@@ -145,5 +163,27 @@ class UserPreferences(private val context: Context) {
      */
     suspend fun logout() {
         context.kejudDataStore.edit { it[Keys.ONBOARDING_DONE] = false }
+    }
+
+    companion object {
+        const val JOURNAL_KEEP_DAYS = 60L
+
+        /** Format per baris: "2026-12-22|SLEEP_DEPRIVATION=MODERATE,STRESS=SLIGHT". */
+        internal fun encodeJournal(entries: List<TriggerJournalEntry>): String =
+            entries.sortedBy { it.date }.joinToString("\n") { e ->
+                e.date.toString() + "|" + e.levels.filterValues { it != BeliefLevel.NONE }
+                    .entries.joinToString(",") { "${it.key.name}=${it.value.name}" }
+            }
+
+        internal fun decodeJournal(raw: String): List<TriggerJournalEntry> =
+            raw.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+                val date = runCatching { LocalDate.parse(line.substringBefore('|')) }.getOrNull() ?: return@mapNotNull null
+                val levels = line.substringAfter('|', "").split(',').filter { it.contains('=') }.mapNotNull { pair ->
+                    val f = runCatching { TriggerFactor.valueOf(pair.substringBefore('=')) }.getOrNull()
+                    val b = runCatching { BeliefLevel.valueOf(pair.substringAfter('=')) }.getOrNull()
+                    if (f != null && b != null) f to b else null
+                }.toMap()
+                TriggerJournalEntry(date, levels)
+            }.toList()
     }
 }

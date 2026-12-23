@@ -30,7 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import com.kejud.app.ui.theme.KejudBackground
 import com.kejud.app.ui.theme.KejudBorder
+import com.kejud.app.ui.theme.KejudBorderStrong
+import com.kejud.app.ui.theme.KejudDisabled
 import com.kejud.app.ui.theme.KejudPink
 import com.kejud.app.ui.theme.KejudSurface
 import com.kejud.app.ui.theme.KejudTextSecondary
@@ -49,7 +53,7 @@ fun ScreenHeader(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
             }
         }
-        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         trailing()
     }
 }
@@ -67,7 +71,7 @@ fun KejudCard(modifier: Modifier = Modifier, borderColor: Color = KejudBorder, c
             .clip(RoundedCornerShape(14.dp))
             .background(KejudSurface)
             .border(BorderStroke(1.dp, borderColor), RoundedCornerShape(14.dp))
-            .padding(14.dp)
+            .padding(16.dp)
     ) { content() }
 }
 
@@ -78,7 +82,12 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         onClick = onClick, enabled = enabled,
         modifier = modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = container)
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container,
+            contentColor = Color.White,
+            disabledContainerColor = KejudDisabled,
+            disabledContentColor = Color.White
+        )
     ) { Text(text, style = MaterialTheme.typography.labelLarge) }
 }
 
@@ -87,19 +96,26 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     OutlinedButton(
         onClick = onClick, enabled = enabled,
         modifier = modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(14.dp)
-    ) { Text(text, style = MaterialTheme.typography.labelLarge, color = KejudPink) }
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, KejudBorderStrong)
+    ) { Text(text, style = MaterialTheme.typography.titleMedium, color = KejudPink) }
 }
 
 @Composable
 fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     FilterChip(
         selected = selected, onClick = onClick, modifier = modifier,
-        label = { Text(label) },
-        shape = RoundedCornerShape(20.dp),
+        label = { Text(label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)) },
+        shape = RoundedCornerShape(999.dp),
         colors = FilterChipDefaults.filterChipColors(
+            containerColor = KejudBackground,
+            labelColor = KejudTextSecondary,
             selectedContainerColor = KejudPink,
             selectedLabelColor = Color.White
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true, selected = selected,
+            borderColor = KejudBorderStrong, selectedBorderColor = KejudPink
         )
     )
 }

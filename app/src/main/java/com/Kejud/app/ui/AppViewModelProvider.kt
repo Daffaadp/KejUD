@@ -23,6 +23,8 @@ import com.kejud.app.ui.seizure.SeizureLogViewModel
 import com.kejud.app.ui.timer.SeizureTimerViewModel
 import com.kejud.app.ui.screens.DashboardViewModel
 import com.kejud.app.ui.screens.HospitalViewModel
+import com.kejud.app.ui.more.MoreViewModel
+import com.kejud.app.ui.trigger.TriggerJournalViewModel
 
 private fun CreationExtras.app(): KejudApplication =
     this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as KejudApplication
@@ -69,5 +71,7 @@ object AppViewModelProvider {
         initializer { ProfileSetupViewModel(app().container.userPreferences) }
         initializer { SeizureTimerViewModel(createSavedStateHandle()) }
         initializer { SeizureLogViewModel(createSavedStateHandle(), app().container.seizureRepository) }
+        initializer { TriggerJournalViewModel(app().container.userPreferences) }
+        initializer { MoreViewModel(app().container.userPreferences) }
     }
 }

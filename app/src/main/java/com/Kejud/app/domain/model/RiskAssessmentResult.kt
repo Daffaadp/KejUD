@@ -24,7 +24,7 @@ data class RiskAssessmentResult(
     val urgencyLevel: UrgencyLevel,
     /** true bila aturan pengaman (>= 2 bangkitan memanjang dalam 7 hari) memaksa kategori Sangat tinggi. */
     val safetyRuleApplied: Boolean,
-    /** Nilai crisp r (0–1) tiap kriteria, kunci = kode C1..C7. */
+    /** Nilai crisp r (0–1) tiap kriteria, kunci = kode C1..C5. */
     val criteriaScores: Map<String, Double>,
     /** Kontribusi tidak-nol, diurutkan menurun menurut poin. */
     val contributions: List<FactorContribution>,

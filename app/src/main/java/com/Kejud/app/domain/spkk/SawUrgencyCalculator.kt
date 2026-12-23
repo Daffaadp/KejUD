@@ -2,7 +2,6 @@ package com.kejud.app.domain.spkk
 
 import com.kejud.app.domain.model.ConditionLevel
 import com.kejud.app.domain.model.FactorContribution
-import com.kejud.app.domain.model.PatientProfile
 import com.kejud.app.domain.model.RiskAssessmentResult
 import com.kejud.app.domain.model.SeizureRecord
 import com.kejud.app.domain.model.UrgencyLevel
@@ -10,26 +9,28 @@ import kotlin.math.roundToInt
 
 data class SawInput(
     val records: List<SeizureRecord>,
-    /** Jumlah dosis obat terlewat dalam 7 hari terakhir (C3). */
+    /** Jumlah dosis obat terlewat dalam 7 hari terakhir (C4). */
     val missedDoses7Days: Int,
-    val profile: PatientProfile = PatientProfile(),
+    /** Hasil Certainty Factor dari jurnal pemicu 7 hari (C1). null = belum ada jurnal. */
+    val triggerRisk: TriggerRiskResult? = null,
     val nowMillis: Long = System.currentTimeMillis()
 )
 
-/** Tujuh kriteria SAW (semuanya benefit). Total bobot = 1,00. */
+/**
+ * Lima kriteria SAW (BPMN Sub-proses SPK, panel D). Semuanya benefit; total bobot = 1,00.
+ * Bobot adalah usulan awal yang ditetapkan pakar.
+ */
 enum class SawCriterion(val code: String, val label: String, val weight: Double) {
-    C1("C1", "Bangkitan memanjang", 0.28),
-    C2("C2", "Frekuensi kejang", 0.24),
-    C3("C3", "Dosis obat terlewat", 0.16),
-    C4("C4", "Kejang saat tidur", 0.09),
-    C5("C5", "Cedera", 0.08),
-    C6("C6", "Pemulihan lambat", 0.08),
-    C7("C7", "Profil risiko", 0.07)
+    C1("C1", "Risiko pemicu (hasil CF)", 0.30),
+    C2("C2", "Frekuensi kejang, 14 hari", 0.25),
+    C3("C3", "Bangkitan > 5 menit, 30 hari", 0.20),
+    C4("C4", "Dosis obat terlewat, 7 hari", 0.15),
+    C5("C5", "Kejadian cedera, 30 hari", 0.10)
 }
 
 /**
- * SAW: Skor = 100 x Σ(w_j x r_j). Nilai r_j memakai skala crisp dari dokumen PAIM.
- * Aturan pengaman: >= 2 bangkitan memanjang dalam 7 hari -> Sangat tinggi apa pun skornya.
+ * SAW: V = 100 × Σ(w_j × r_j). r_C1 = CF gabungan; kriteria lain memakai tabel konversi pakar (0–1).
+ * Aturan pengaman: >= 2 bangkitan > 5 menit dalam 7 hari -> Sangat tinggi apa pun skornya.
  * Keluaran bukan diagnosis, hanya urgensi konsultasi.
  */
 class SawUrgencyCalculator(
@@ -40,14 +41,13 @@ class SawUrgencyCalculator(
         val s = ClinicalSnapshot.from(input.records, input.nowMillis)
         val decision = tree.evaluate(s)
 
+        val cf = input.triggerRisk
         val r: Map<SawCriterion, Double> = mapOf(
-            SawCriterion.C1 to c1(s.prolonged30),
-            SawCriterion.C2 to c2(s.count14),
-            SawCriterion.C3 to c3(input.missedDoses7Days),
-            SawCriterion.C4 to c4(s.sleep14, s.count14),
-            SawCriterion.C5 to c5(s.injury30),
-            SawCriterion.C6 to if (s.hasLongRecovery30) 1.0 else 0.0,
-            SawCriterion.C7 to c7(input.profile)
+            SawCriterion.C1 to (cf?.combinedCf ?: 0.0).coerceIn(0.0, 1.0),
+            SawCriterion.C2 to frequency(s.count14),
+            SawCriterion.C3 to prolonged(s.prolonged30),
+            SawCriterion.C4 to missedDoses(input.missedDoses7Days),
+            SawCriterion.C5 to injury(s.injury30)
         )
 
         val rawPoints = SawCriterion.entries.map { 100.0 * it.weight * r.getValue(it) }
@@ -60,13 +60,11 @@ class SawUrgencyCalculator(
         if (safety) urgency = UrgencyLevel.SANGAT_TINGGI
 
         val details = mapOf(
-            SawCriterion.C1 to "${s.prolonged30} bangkitan melebihi 5 menit",
+            SawCriterion.C1 to "Risiko pemicu ${cf?.percent ?: 0}% (analisis CF)",
             SawCriterion.C2 to "${s.count14} kejang dalam 14 hari terakhir",
-            SawCriterion.C3 to "${input.missedDoses7Days} dosis obat terlewat minggu ini",
-            SawCriterion.C4 to "${s.sleep14} dari ${s.count14} kejang terjadi saat tidur",
-            SawCriterion.C5 to "${s.injury30} kejadian cedera tercatat",
-            SawCriterion.C6 to "Pemulihan pasca-bangkitan lebih dari 30 menit",
-            SawCriterion.C7 to profileDetail(input.profile)
+            SawCriterion.C3 to "${s.prolonged30} bangkitan melebihi 5 menit",
+            SawCriterion.C4 to "${input.missedDoses7Days} dosis obat terlewat minggu ini",
+            SawCriterion.C5 to "${s.injury30} kejadian cedera tercatat"
         )
 
         val contributions = SawCriterion.entries
@@ -91,9 +89,11 @@ class SawUrgencyCalculator(
     }
 
     companion object {
-        fun c1(prolonged30: Int) = if (prolonged30 >= 1) 1.0 else 0.0
+        /** C3: ada bangkitan > 5 menit dalam 30 hari. */
+        fun prolonged(prolonged30: Int) = if (prolonged30 >= 1) 1.0 else 0.0
 
-        fun c2(count14: Int) = when {
+        /** C2: frekuensi kejang 14 hari. */
+        fun frequency(count14: Int) = when {
             count14 <= 0 -> 0.0
             count14 == 1 -> 0.25
             count14 == 2 -> 0.5
@@ -101,30 +101,20 @@ class SawUrgencyCalculator(
             else -> 1.0
         }
 
-        fun c3(missed7: Int) = when {
+        /** C4: dosis terlewat 7 hari. */
+        fun missedDoses(missed7: Int) = when {
             missed7 <= 0 -> 0.0
             missed7 == 1 -> 0.5
             missed7 == 2 -> 0.75
             else -> 1.0
         }
 
-        /** Proporsi kejang saat tidur: 0 -> 0; <= 1/3 -> 0,33; <= 2/3 -> 0,67; > 2/3 -> 1. */
-        fun c4(sleep: Int, total: Int) = when {
-            total <= 0 || sleep <= 0 -> 0.0
-            sleep * 3 <= total -> 0.33
-            sleep * 3 <= total * 2 -> 0.67
-            else -> 1.0
-        }
-
-        fun c5(injury30: Int) = when {
+        /** C5: kejadian cedera 30 hari. */
+        fun injury(injury30: Int) = when {
             injury30 <= 0 -> 0.0
             injury30 == 1 -> 0.5
             else -> 1.0
         }
-
-        /** 0,5 untuk tiap kondisi: tinggal sendiri; >= 3 jenis OAE. */
-        fun c7(p: PatientProfile): Double =
-            (if (p.livesAlone) 0.5 else 0.0) + (if (p.medicationTypeCount >= 3) 0.5 else 0.0)
 
         fun categorize(roundedScore: Int) = when {
             roundedScore < 25 -> UrgencyLevel.RENDAH
@@ -132,11 +122,6 @@ class SawUrgencyCalculator(
             roundedScore < 75 -> UrgencyLevel.TINGGI
             else -> UrgencyLevel.SANGAT_TINGGI
         }
-
-        private fun profileDetail(p: PatientProfile) = buildList {
-            if (p.livesAlone) add("tinggal sendiri")
-            if (p.medicationTypeCount >= 3) add("${p.medicationTypeCount} jenis obat antiepilepsi atau lebih")
-        }.joinToString(", ").ifEmpty { "Tidak ada faktor profil risiko" }
 
         /** Pembulatan poin ke bilangan bulat dengan jumlah tepat = [target]. */
         internal fun largestRemainder(raw: List<Double>, target: Int): List<Int> {

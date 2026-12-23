@@ -1,23 +1,10 @@
 package com.kejud.app.ui.navigation
 
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Medication
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -48,9 +35,10 @@ import com.kejud.app.ui.seizure.SeizureLogViewModel
 import com.kejud.app.ui.settings.ReminderSettingsScreen
 import com.kejud.app.ui.share.ShareWithDoctorScreen
 import com.kejud.app.ui.summary.ClinicalSummaryScreen
-import com.kejud.app.ui.theme.KejudPink
-import com.kejud.app.ui.theme.KejudSurface
+import com.kejud.app.ui.more.MoreScreen
 import com.kejud.app.ui.timer.SeizureTimerRoute
+import com.kejud.app.ui.trigger.TriggerAnalysisScreen
+import com.kejud.app.ui.trigger.TriggerJournalScreen
 
 object Routes {
     const val MAIN = "main"
@@ -68,6 +56,9 @@ object Routes {
     const val HISTORY = "history"
     const val MEDICATION = "medication"
     const val SETTINGS = "settings_medication"
+    const val MORE = "more"
+    const val TRIGGER_JOURNAL = "trigger_journal"
+    const val TRIGGER_ANALYSIS = "trigger_analysis"
 
     const val HOSPITALS = "hospital_recommendation"
     const val HOSPITALS_PATTERN = "$HOSPITALS?${HospitalViewModel.ARG_IGD}={${HospitalViewModel.ARG_IGD}}"
@@ -89,18 +80,9 @@ object Routes {
     const val OTP_VERIFY_PATTERN = "$OTP_VERIFY/{${OtpViewModel.PHONE_ARG}}"
     fun otpVerify(phoneDigits: String) = "$OTP_VERIFY/$phoneDigits"
 
-    /** Rute yang menampilkan bilah navigasi bawah (4 tab sesuai desain). */
-    val TABS = listOf(DASHBOARD, HISTORY, MEDICATION, SETTINGS)
+    /** Rute yang menampilkan bilah navigasi bawah (4 tab sesuai Figma). */
+    val TABS = listOf(DASHBOARD, HISTORY, MEDICATION, MORE)
 }
-
-private data class TabItem(val route: String, val label: String, val icon: ImageVector)
-
-private val tabItems = listOf(
-    TabItem(Routes.DASHBOARD, "Beranda", Icons.Filled.Home),
-    TabItem(Routes.HISTORY, "Riwayat", Icons.Filled.Menu),
-    TabItem(Routes.MEDICATION, "Obat", Icons.Filled.Medication),
-    TabItem(Routes.SETTINGS, "Pengaturan", Icons.Filled.Settings)
-)
 
 @Composable
 fun AppNavHost(
@@ -111,32 +93,13 @@ fun AppNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    Scaffold(
-        containerColor = com.kejud.app.ui.theme.KejudBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (currentRoute in Routes.TABS) {
-                NavigationBar(containerColor = KejudSurface) {
-                    tabItems.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = {
-                                if (currentRoute != tab.route) navController.navigate(tab.route) {
-                                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = KejudPink,
-                                selectedTextColor = KejudPink,
-                                indicatorColor = KejudSurface
-                            )
-                        )
-                    }
-                }
+    MainScaffold(
+        currentRoute = currentRoute,
+        onTabSelected = { route ->
+            navController.navigate(route) {
+                popUpTo(Routes.DASHBOARD) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
             }
         }
     ) { padding ->
@@ -181,8 +144,8 @@ fun AppNavHost(
                 DashboardScreen(
                     onStartTimer = { navController.navigate(Routes.TIMER) },
                     onOpenRisk = { navController.navigate(Routes.RISK_DETAIL) },
-                    onOpenHospitals = { navController.navigate(Routes.hospitals()) },
-                    onOpenFirstAid = { navController.navigate(Routes.FIRST_AID) },
+                    onOpenJournal = { navController.navigate(Routes.TRIGGER_JOURNAL) },
+                    onOpenTriggerAnalysis = { navController.navigate(Routes.TRIGGER_ANALYSIS) },
                     onOpenSummary = { navController.navigate(Routes.SUMMARY) }
                 )
             }
@@ -193,9 +156,33 @@ fun AppNavHost(
                 )
             }
             composable(Routes.MEDICATION) { MedicationScreen(onOpenSettings = { navController.navigate(Routes.SETTINGS) }) }
-            composable(Routes.SETTINGS) { ReminderSettingsScreen(onLogout = { navController.exitToStart() }) }
+            composable(Routes.MORE) {
+                MoreScreen(
+                    onOpenFirstAid = { navController.navigate(Routes.FIRST_AID) },
+                    onOpenHospitals = { navController.navigate(Routes.hospitals()) },
+                    onOpenShare = { navController.navigate(Routes.SHARE) },
+                    onOpenCaregiver = { navController.navigate(Routes.CAREGIVER) },
+                    onOpenReminders = { navController.navigate(Routes.SETTINGS) },
+                    onOpenSummary = { navController.navigate(Routes.SUMMARY) },
+                    onEditProfile = { navController.navigate(Routes.PROFILE_SETUP) },
+                    onLogout = { navController.exitToStart() }
+                )
+            }
 
             // ---- layar lain ----
+            composable(Routes.SETTINGS) {
+                ReminderSettingsScreen(onBack = { navController.popBackStack() }, onLogout = { navController.exitToStart() })
+            }
+            composable(Routes.TRIGGER_JOURNAL) {
+                TriggerJournalScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.TRIGGER_ANALYSIS) {
+                TriggerAnalysisScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenJournal = { navController.navigate(Routes.TRIGGER_JOURNAL) },
+                    onOpenUrgency = { navController.navigate(Routes.RISK_DETAIL) { launchSingleTop = true } }
+                )
+            }
             composable(Routes.TIMER) {
                 SeizureTimerRoute(
                     onStopped = { seconds, start ->
@@ -233,7 +220,8 @@ fun AppNavHost(
                 RiskAnalysisDetailScreen(
                     onFindHospital = { navController.navigate(Routes.hospitals()) },
                     onBack = { navController.popBackStack() },
-                    onOpenSummary = { navController.navigate(Routes.SUMMARY) }
+                    onOpenSummary = { navController.navigate(Routes.SUMMARY) },
+                    onOpenTriggerAnalysis = { navController.navigate(Routes.TRIGGER_ANALYSIS) { launchSingleTop = true } }
                 )
             }
             composable(

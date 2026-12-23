@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,6 +123,7 @@ class ReminderSettingsViewModel(
 
 @Composable
 fun ReminderSettingsScreen(
+    onBack: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
     viewModel: ReminderSettingsViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
@@ -173,9 +175,9 @@ fun ReminderSettingsScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(KejudBackground).statusBarsPadding()) {
-        Column(Modifier.background(KejudSurface).padding(horizontal = 20.dp, vertical = 8.dp)) {
-            ScreenHeader("Pengaturan pengingat")
+    Column(Modifier.fillMaxSize().background(KejudBackground).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.background(KejudSurface).padding(horizontal = if (onBack != null) 8.dp else 20.dp, vertical = 8.dp)) {
+            ScreenHeader("Pengingat obat dan kontrol", onBack = onBack)
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
