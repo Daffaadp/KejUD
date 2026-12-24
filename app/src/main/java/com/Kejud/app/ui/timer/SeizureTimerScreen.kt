@@ -3,6 +3,7 @@ package com.kejud.app.ui.timer
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -126,6 +127,8 @@ fun SeizureTimerScreen(
     onOpenGuide: () -> Unit
 ) {
     val over = state.isOverFiveMinutes
+    // Saat darurat, tombol kembali tidak boleh membuang pewaktu secara tidak sengaja.
+    BackHandler(enabled = over) { }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -208,22 +211,27 @@ fun SeizureTimerScreen(
         }
 
         Spacer(Modifier.height(4.dp))
-        Button(
-            onClick = onStop,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (over) RunningBg else Color.White,
-                contentColor = if (over) Color.White else RunningBg
-            )
-        ) { Text("Kejang Berhenti") }
-        if (!over) {
+        if (over) {
+            // Lewat 5 menit: hanya bantuan darurat dan panduan. Form dilengkapi setelah pasien ditangani petugas medis.
+            TextButton(onClick = onStop) {
+                Text(
+                    "Pasien sudah ditangani petugas medis · isi catatan kejadian",
+                    color = Color(0xFFFFCDD2), style = MaterialTheme.typography.bodySmall
+                )
+            }
+        } else {
+            Button(
+                onClick = onStop,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = RunningBg)
+            ) { Text("Kejang Berhenti") }
             OutlinedButton(
                 onClick = onEmergency,
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) { Text("Butuh bantuan darurat", color = Color.White) }
-        }
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-            Text(if (over) "Kembali ke pewaktu" else "Batalkan pewaktu", color = Color.White)
+            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                Text("Batalkan pewaktu", color = Color.White)
+            }
         }
     }
 }
